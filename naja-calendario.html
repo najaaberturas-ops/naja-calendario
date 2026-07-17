@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Naja Aberturas · Calendario Operativo</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+<!-- ═══════════════════════════════════════════════════════
+     PASO 1: Reemplazá los valores de firebaseConfig abajo
+     con los que te da tu proyecto de Firebase.
+     Instrucciones al final del archivo.
+════════════════════════════════════════════════════════ -->
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+  import { getDatabase, ref, onValue, set, remove, push }
+    from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+  // ▼▼▼ REEMPLAZÁ ESTOS VALORES CON LOS DE TU FIREBASE ▼▼▼
+  const firebaseConfig = {
+    apiKey:            "AIzaSyBTrTGjMNQN83bnSQGd58b6-xh3p8hFBHI",
+    authDomain:        "naja-aberturas.firebaseapp.com",
+    databaseURL:       "https://naja-aberturas-default-rtdb.firebaseio.com",
+    projectId:         "naja-aberturas",
+    storageBucket:     "naja-aberturas.firebasestorage.app",
+    messagingSenderId: "119301813890",
+    appId:             "1:119301813890:web:1cd869f04bd46869dae69b"
+  };
+  // ▲▲▲ FIN DE LA CONFIGURACIÓN ▲▲▲
+
+  const CONFIGURED = !firebaseConfig.apiKey.includes("TU_");
+
+  let app, db, eventsRef;
+  if (CONFIGURED) {
+    app = initializeApp(firebaseConfig);
+    db  = getDatabase(app);
+    eventsRef = ref(db, 'eventos');
+  }
+
+  // Expose Firebase ops to global scope
+  window._fb = {
+    configured: CONFIGURED,
+    listenEvents(cb) {
+      if (!CONFIGURED) { cb([]); return; }
+      onValue(eventsRef, snap => {
+        const data = snap.val();
+        const arr = data ? Object.entries(data).map(([id,v])=>({...v,id})) : [];
+        cb(arr);
+      });
+    },
+    saveEvent(ev) {
+      if (!CONFIGURED) return;
+      const { id, ...data } = ev;
+      set(ref(db, 'eventos/'+id), data);
+    },
+    deleteEvent(id) {
+      if (!CONFIGURED) return;
+      remove(ref(db, 'eventos/'+id));
+    }
+  };
+
+  // Signal app that Firebase module is ready
+  window.dispatchEvent(new Event('fbready'));
+</script>
+
+<style>
+  :root{
+    --bg:#0f0f13;--surface:#17171f;--surface2:#1e1e28;--surface3:#26263a;
+    --border:#2e2e42;--text:#e8e8f0;--text2:#9090aa;--text3:#5a5a72;--accent:#6b7cff;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;overflow-x:hidden;}
+
+  /* SYNC BADGE */
+  #syncBadge{
+    display:flex;align-items:center;gap:6px;
+    font-size:11px;font-weight:600;padding:4px 10px;border-radius:20px;
+    border:1px solid var(--border);color:var(--text3);white-space:nowrap;
+  }
+  #syncBadge.live{color:#22c55e;border-color:rgba(34,197,94,.4);}
+  #syncBadge.live .sync-dot{background:#22c55e;animation:pulse 2s infinite;}
+  #syncBadge.offline{color:#f97316;border-color:rgba(249,115,22,.4);}
+  #syncBadge.offline .sync-dot{background:#f97316;}
+  #syncBadge.demo{color:#eab308;border-color:rgba(234,179,8,.4);}
+  #syncBadge.demo .sync-dot{background:#eab308;}
+  .sync-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0;}
+  @keyframes pulse{0%,100%{opacity:1;}50%{opacity:.4;}}
+
+  header{background:var(--surface);border-bottom:1px solid var(--border);padding:0 16px;display:flex;align-items:center;gap:10px;height:56px;position:sticky;top:0;z-index:100;flex-wrap:wrap;}
+  .logo{font-size:16px;font-weight:700;letter-spacing:-.5px;white-space:nowrap;}
+  .logo span{color:var(--accent);}
+  .header-nav{display:flex;gap:4px;}
+  .view-btn{padding:5px 12px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--text2);font-family:inherit;font-size:13px;font-weight:500;cursor:pointer;transition:all .15s;}
+  .view-btn.active,.view-btn:hover{background:var(--surface3);color:var(--text);border-color:var(--accent);}
+  .nav-arrows{display:flex;gap:4px;}
+  .arrow-btn{width:32px;height:32px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--text2);font-size:16px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all .15s;}
+  .arrow-btn:hover{background:var(--surface3);color:var(--text);}
+  .current-label{font-size:14px;font-weight:600;color:var(--text);min-width:140px;text-align:center;}
+  .spacer{flex:1;}
+  .add-btn{padding:6px 14px;border-radius:8px;border:none;background:var(--accent);color:#fff;font-family:inherit;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;}
+  .add-btn:hover{opacity:.85;}
+
+  .legend{background:var(--surface);border-bottom:1px solid var(--border);padding:8px 16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;}
+  .legend-item{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--text2);}
+  .legend-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0;}
+
+  main{padding:14px 16px;}
+
+  /* SETUP BANNER */
+  .setup-banner{
+    background:rgba(234,179,8,.08);border:1px solid rgba(234,179,8,.3);
+    border-radius:12px;padding:16px 20px;margin-bottom:16px;
+    font-size:13px;line-height:1.7;color:var(--text2);
+  }
+  .setup-banner strong{color:var(--text);}
+  .setup-banner code{background:var(--surface3);padding:2px 7px;border-radius:5px;font-family:'DM Mono',monospace;font-size:12px;color:#eab308;}
+  .setup-banner a{color:var(--accent);text-decoration:none;}
+  .setup-banner a:hover{text-decoration:underline;}
+
+  /* MONTH */
+  .month-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:1px;background:var(--border);border-radius:12px;overflow:hidden;}
+  .month-header-cell{background:var(--surface2);text-align:center;padding:8px 4px;font-size:11px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:.5px;}
+  .month-day{background:var(--surface);min-height:90px;padding:6px;cursor:pointer;transition:background .1s;}
+  .month-day:hover{background:var(--surface2);}
+  .month-day.other-month .day-num{color:var(--text3);}
+  .month-day.today .day-num{background:var(--accent);color:#fff;border-radius:50%;width:22px;height:22px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;}
+  .day-num{font-size:12px;font-weight:600;color:var(--text2);margin-bottom:4px;width:22px;height:22px;display:flex;align-items:center;justify-content:center;}
+  .month-event{font-size:10px;padding:2px 5px;border-radius:4px;margin-bottom:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;font-weight:500;}
+  .more-events{font-size:10px;color:var(--text3);padding:1px 5px;}
+
+  /* WEEK/DAY */
+  .week-wrapper{display:flex;background:var(--surface);border-radius:12px;overflow:hidden;border:1px solid var(--border);}
+  .time-col{width:50px;flex-shrink:0;background:var(--surface2);border-right:1px solid var(--border);}
+  .time-label{height:60px;display:flex;align-items:flex-start;justify-content:flex-end;padding:4px 8px 0 0;font-size:10px;font-family:'DM Mono',monospace;color:var(--text3);}
+  .time-label.header-spacer{height:40px;}
+  .days-wrapper{flex:1;overflow-x:auto;}
+  .days-grid{display:grid;min-width:0;}
+  .day-header{height:40px;background:var(--surface2);border-bottom:1px solid var(--border);display:flex;flex-direction:column;align-items:center;justify-content:center;border-right:1px solid var(--border);}
+  .day-header .dh-name{font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--text3);font-weight:600;}
+  .day-header .dh-num{font-size:16px;font-weight:700;color:var(--text);}
+  .day-header.today-col .dh-num{color:var(--accent);}
+  .day-col{border-right:1px solid var(--border);position:relative;}
+  .hour-slot{height:60px;border-bottom:1px solid var(--border);cursor:pointer;transition:background .1s;}
+  .hour-slot:hover{background:var(--surface2);}
+
+  .cal-event{position:absolute;border-radius:6px;padding:3px 6px;font-size:11px;font-weight:500;cursor:pointer;overflow:hidden;transition:transform .1s,box-shadow .1s;z-index:10;border-left:3px solid;line-height:1.3;}
+  .cal-event:hover{transform:scale(1.02);box-shadow:0 4px 16px rgba(0,0,0,.4);z-index:20;}
+  .cal-event .ev-title{font-weight:600;font-size:11px;}
+  .cal-event .ev-sub{font-size:10px;opacity:.75;}
+  .overlap-badge{position:absolute;top:2px;right:4px;font-size:9px;font-weight:700;background:rgba(255,255,255,.15);border-radius:4px;padding:1px 4px;letter-spacing:.3px;}
+
+  /* MODAL */
+  .modal-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:200;align-items:center;justify-content:center;backdrop-filter:blur(4px);}
+  .modal-overlay.open{display:flex;}
+  .modal{background:var(--surface);border:1px solid var(--border);border-radius:16px;width:460px;max-width:95vw;max-height:90vh;overflow-y:auto;padding:24px;position:relative;animation:modalIn .2s ease;}
+  @keyframes modalIn{from{opacity:0;transform:scale(.96) translateY(8px);}to{opacity:1;transform:scale(1);}}
+  .modal-close{position:absolute;top:16px;right:16px;background:var(--surface3);border:none;border-radius:8px;width:28px;height:28px;color:var(--text2);font-size:16px;cursor:pointer;display:flex;align-items:center;justify-content:center;}
+  .modal-close:hover{color:var(--text);}
+  .modal-color-bar{height:4px;border-radius:4px;margin-bottom:16px;}
+  .modal h2{font-size:18px;font-weight:700;margin-bottom:4px;}
+  .modal-time{font-size:12px;color:var(--text3);font-family:'DM Mono',monospace;margin-bottom:16px;}
+  .modal-tags{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px;}
+  .modal-tag{padding:3px 10px;border-radius:20px;font-size:11px;font-weight:600;}
+  .modal-section{background:var(--surface2);border-radius:10px;padding:14px;margin-bottom:10px;}
+  .modal-section-title{font-size:10px;text-transform:uppercase;letter-spacing:.8px;color:var(--text3);font-weight:600;margin-bottom:8px;}
+  .modal-field{display:flex;gap:8px;margin-bottom:6px;font-size:13px;}
+  .modal-field:last-child{margin-bottom:0;}
+  .modal-field-label{color:var(--text3);min-width:80px;font-size:12px;}
+  .modal-field-value{color:var(--text);font-weight:500;}
+  .modal-workers{display:flex;flex-wrap:wrap;gap:6px;}
+  .worker-chip{padding:4px 10px;border-radius:20px;font-size:11px;font-weight:600;display:flex;align-items:center;gap:5px;}
+  .worker-chip::before{content:'';width:7px;height:7px;border-radius:50%;background:currentColor;display:inline-block;}
+
+  /* FORM */
+  .form-row{margin-bottom:14px;}
+  .form-label{display:block;font-size:11px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:.5px;margin-bottom:5px;}
+  .form-input,.form-select,.form-textarea{width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:9px 12px;color:var(--text);font-family:inherit;font-size:13px;outline:none;transition:border-color .15s;}
+  .form-input:focus,.form-select:focus,.form-textarea:focus{border-color:var(--accent);}
+  .form-textarea{resize:vertical;min-height:70px;}
+  .form-select option{background:var(--surface2);}
+  .form-row-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px;}
+  .checkbox-group{display:flex;flex-wrap:wrap;gap:8px;}
+  .checkbox-item{display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;color:var(--text2);}
+  .checkbox-item input{accent-color:var(--accent);}
+  .form-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:18px;}
+  .btn-cancel{padding:8px 16px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--text2);font-family:inherit;font-size:13px;cursor:pointer;}
+  .btn-save{padding:8px 20px;border-radius:8px;border:none;background:var(--accent);color:#fff;font-family:inherit;font-size:13px;font-weight:600;cursor:pointer;}
+
+  ::-webkit-scrollbar{width:6px;height:6px;}
+  ::-webkit-scrollbar-track{background:transparent;}
+  ::-webkit-scrollbar-thumb{background:var(--surface3);border-radius:3px;}
+
+  @media(max-width:640px){
+    header{height:auto;padding:8px 12px;gap:8px;}
+    .current-label{min-width:80px;font-size:12px;}
+    .view-btn{padding:5px 8px;font-size:11px;}
+    main{padding:10px 8px;}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">Naja <span>Aberturas</span></div>
+  <div class="nav-arrows">
+    <button class="arrow-btn" onclick="navigate(-1)">‹</button>
+    <button class="arrow-btn" onclick="goToday()">Hoy</button>
+    <button class="arrow-btn" onclick="navigate(1)">›</button>
+  </div>
+  <span class="current-label" id="currentLabel"></span>
+  <div class="spacer"></div>
+  <div class="header-nav">
+    <button class="view-btn" id="btnMes"    onclick="setView('mes')">Mes</button>
+    <button class="view-btn" id="btnSemana" onclick="setView('semana')">Semana</button>
+    <button class="view-btn" id="btnDia"    onclick="setView('dia')">Día</button>
+  </div>
+  <div id="syncBadge" class="demo"><span class="sync-dot"></span><span id="syncText">Modo demo</span></div>
+  <button class="add-btn" onclick="openNewEventModal()">+ Nuevo</button>
+</header>
+
+<div class="legend">
+  <div class="legend-item"><span class="legend-dot" style="background:#ff4757"></span>Camión 1</div>
+  <div class="legend-item"><span class="legend-dot" style="background:#a855f7"></span>Camión 2</div>
+  <div class="legend-item"><span class="legend-dot" style="background:#3b82f6"></span>Tomás</div>
+  <div class="legend-item"><span class="legend-dot" style="background:#22c55e"></span>Tobías</div>
+  <div class="legend-item"><span class="legend-dot" style="background:#f97316"></span>Fede</div>
+  <div class="legend-item"><span class="legend-dot" style="background:#eab308"></span>Bruno</div>
+  <div class="legend-item"><span class="legend-dot" style="background:#ec4899"></span>Melina</div>
+  <div class="legend-item"><span class="legend-dot" style="background:#8b5cf6"></span>Damián</div>
+</div>
+
+<main id="calMain"></main>
+
+<!-- DETAIL MODAL -->
+<div class="modal-overlay" id="detailModal">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal('detailModal')">✕</button>
+    <div class="modal-color-bar" id="detailColorBar"></div>
+    <h2 id="detailTitle"></h2>
+    <div class="modal-time" id="detailTime"></div>
+    <div class="modal-tags" id="detailTags"></div>
+    <div class="modal-section">
+      <div class="modal-section-title">Info del cliente</div>
+      <div id="detailClientInfo"></div>
+    </div>
+    <div class="modal-section">
+      <div class="modal-section-title">Personal asignado</div>
+      <div class="modal-workers" id="detailWorkers"></div>
+    </div>
+    <div class="modal-section" id="detailNotesSection" style="display:none">
+      <div class="modal-section-title">Notas</div>
+      <div id="detailNotes" style="font-size:13px;color:var(--text2);line-height:1.6"></div>
+    </div>
+    <div style="display:flex;gap:8px;margin-top:16px">
+      <button class="btn-cancel" style="flex:1" onclick="editFromDetail()">✏️ Editar</button>
+      <button class="btn-cancel" style="color:#ff4757;border-color:#ff4757" onclick="deleteCurrentEvent()">🗑️ Eliminar</button>
+    </div>
+  </div>
+</div>
+
+<!-- FORM MODAL -->
+<div class="modal-overlay" id="formModal">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal('formModal')">✕</button>
+    <h2 id="formTitle" style="margin-bottom:16px">Nuevo evento</h2>
+    <div class="form-row">
+      <label class="form-label">Trabajo / Descripción</label>
+      <input class="form-input" id="fDesc" placeholder="Ej: Colocación obra Laura">
+    </div>
+    <div class="form-row-grid">
+      <div><label class="form-label">Fecha</label><input class="form-input" id="fDate" type="date"></div>
+      <div><label class="form-label">Hora inicio</label><input class="form-input" id="fHour" type="time" value="09:00"></div>
+    </div>
+    <div class="form-row-grid">
+      <div><label class="form-label">Duración (hs)</label><input class="form-input" id="fDur" type="number" min="0.5" max="12" step="0.5" value="2"></div>
+      <div><label class="form-label">Camión</label>
+        <select class="form-select" id="fTruck">
+          <option value="">Sin camión</option>
+          <option value="camion1">Camión 1</option>
+          <option value="camion2">Camión 2</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-row">
+      <label class="form-label">Personal</label>
+      <div class="checkbox-group">
+        <label class="checkbox-item"><input type="checkbox" value="tomas"> Tomás</label>
+        <label class="checkbox-item"><input type="checkbox" value="tobias"> Tobías</label>
+        <label class="checkbox-item"><input type="checkbox" value="fede"> Fede</label>
+        <label class="checkbox-item"><input type="checkbox" value="bruno"> Bruno</label>
+        <label class="checkbox-item"><input type="checkbox" value="melina"> Melina</label>
+        <label class="checkbox-item"><input type="checkbox" value="damian"> Damián</label>
+      </div>
+    </div>
+    <div class="form-row"><label class="form-label">Cliente</label><input class="form-input" id="fClient" placeholder="Nombre del cliente"></div>
+    <div class="form-row-grid">
+      <div><label class="form-label">Teléfono</label><input class="form-input" id="fPhone" placeholder="2266-XXXXXX"></div>
+      <div><label class="form-label">Dirección</label><input class="form-input" id="fAddr" placeholder="Calle y número"></div>
+    </div>
+    <div class="form-row">
+      <label class="form-label">Estado de pago</label>
+      <select class="form-select" id="fPago">
+        <option value="pagado">Pagado ✓</option>
+        <option value="seña">Señado</option>
+        <option value="pendiente">Pendiente</option>
+        <option value="deuda">Con deuda</option>
+      </select>
+    </div>
+    <div class="form-row"><label class="form-label">Monto / Notas de pago</label><input class="form-input" id="fMonto" placeholder="$850.000 — saldo al entregar"></div>
+    <div class="form-row"><label class="form-label">Notas internas</label><textarea class="form-textarea" id="fNotes" placeholder="Observaciones, materiales, etc."></textarea></div>
+    <div class="form-actions">
+      <button class="btn-cancel" onclick="closeModal('formModal')">Cancelar</button>
+      <button class="btn-save" onclick="saveEvent()">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════
+//  CONSTANTS
+// ═══════════════════════════════════════
+const COLORS={
+  camion1:{color:'#ff4757',bg:'rgba(255,71,87,0.18)',name:'Camión 1'},
+  camion2:{color:'#a855f7',bg:'rgba(168,85,247,0.18)',name:'Camión 2'},
+  tomas:  {color:'#3b82f6',bg:'rgba(59,130,246,0.18)',name:'Tomás'},
+  tobias: {color:'#22c55e',bg:'rgba(34,197,94,0.18)',name:'Tobías'},
+  fede:   {color:'#f97316',bg:'rgba(249,115,22,0.18)',name:'Fede'},
+  bruno:  {color:'#eab308',bg:'rgba(234,179,8,0.18)',name:'Bruno'},
+  melina: {color:'#ec4899',bg:'rgba(236,72,153,0.18)',name:'Melina'},
+  damian: {color:'#8b5cf6',bg:'rgba(139,92,246,0.18)',name:'Damián'},
+};
+const DIAS=['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];
+const MESES=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+const HOURS=Array.from({length:15},(_,i)=>i+7);
+
+let currentView='semana';
+let currentDate=new Date();
+let events=[];
+let editingId=null;
+let currentDetailId=null;
+let fbReady=false;
+
+// ═══════════════════════════════════════
+//  FIREBASE INIT
+// ═══════════════════════════════════════
+function initData(){
+  if(window._fb && window._fb.configured){
+    setSyncBadge('live','En vivo 🟢');
+    window._fb.listenEvents(remoteEvents=>{
+      events=remoteEvents;
+      render();
+    });
+    hideBanner();
+  } else {
+    // Demo mode: use localStorage
+    setSyncBadge('demo','Modo demo');
+    events=loadLocal();
+    if(!events.length) seedDemo();
+    render();
+    showBanner();
+  }
+}
+
+function setSyncBadge(cls,text){
+  const b=document.getElementById('syncBadge');
+  b.className=cls;
+  b.innerHTML=`<span class="sync-dot"></span><span>${text}</span>`;
+}
+
+window.addEventListener('fbready',()=>{ fbReady=true; initData(); });
+// Fallback if module fails to load
+setTimeout(()=>{ if(!fbReady) initData(); }, 2000);
+
+// ═══════════════════════════════════════
+//  LOCAL STORAGE (demo fallback)
+// ═══════════════════════════════════════
+function loadLocal(){
+  try{return JSON.parse(localStorage.getItem('najaEvents')||'[]');}catch{return[];}
+}
+function saveLocal(){
+  localStorage.setItem('najaEvents',JSON.stringify(events));
+}
+function seedDemo(){
+  const ds=fmtDate(new Date());
+  events=[
+    {id:uid(),desc:'Colocación obra Laura',date:ds,hour:'09:00',dur:3,
+     truck:'camion1',workers:['tomas','fede'],
+     client:'Laura González',phone:'2266-450123',addr:'Av. San Martín 540',
+     pago:'pendiente',monto:'$1.200.000 — saldo al finalizar',
+     notes:'Llevar perfil de 4" y vidrio DVH 6+6.'},
+    {id:uid(),desc:'Medición portón Cecilia',date:ds,hour:'09:00',dur:1,
+     truck:'camion2',workers:['bruno'],
+     client:'Cecilia Rodríguez',phone:'2266-312456',addr:'Independencia 120',
+     pago:'seña',monto:'$300.000 de seña',
+     notes:'Medir portón cochera y ventana lateral.'}
+  ];
+  saveLocal();
+}
+
+// ═══════════════════════════════════════
+//  SETUP BANNER
+// ═══════════════════════════════════════
+function showBanner(){
+  if(document.getElementById('setupBanner')) return;
+  const b=document.createElement('div');
+  b.id='setupBanner';
+  b.className='setup-banner';
+  b.innerHTML=`
+    <strong>⚡ Modo demo — los datos solo se guardan en este navegador.</strong><br>
+    Para que tu equipo lo vea en tiempo real seguí estos 3 pasos:<br><br>
+    <strong>1.</strong> Creá tu base de datos gratis en
+    <a href="https://console.firebase.google.com" target="_blank">console.firebase.google.com</a>
+    → "Crear proyecto" → poné <code>naja-aberturas</code> → activá <strong>Realtime Database</strong> en modo test.<br><br>
+    <strong>2.</strong> En Firebase: Configuración del proyecto → "Agregar app web" → copiá el objeto <code>firebaseConfig</code>.<br><br>
+    <strong>3.</strong> Abrí este archivo HTML con el Bloc de notas, reemplazá los valores <code>TU_API_KEY</code>, <code>TU_PROJECT</code>, etc. con los tuyos, guardá y subí el archivo a
+    <a href="https://pages.github.com" target="_blank">GitHub Pages</a> (gratis). ¡Listo!<br><br>
+    <em>¿Necesitás ayuda paso a paso? Pedíselo a Claude con capturas de pantalla.</em>
+    <button onclick="document.getElementById('setupBanner').style.display='none'"
+      style="float:right;background:transparent;border:none;color:var(--text3);cursor:pointer;font-size:18px;margin-top:-4px">✕</button>
+  `;
+  document.getElementById('calMain').before(b);
+}
+function hideBanner(){
+  const b=document.getElementById('setupBanner');
+  if(b) b.remove();
+}
+
+// ═══════════════════════════════════════
+//  HELPERS
+// ═══════════════════════════════════════
+function uid(){return Math.random().toString(36).slice(2,10);}
+function fmtDate(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function eventsOn(ds){return events.filter(e=>e.date===ds).sort((a,b)=>a.hour.localeCompare(b.hour));}
+function eventColor(ev){
+  if(ev.truck&&COLORS[ev.truck])return COLORS[ev.truck];
+  if(ev.workers&&ev.workers.length&&COLORS[ev.workers[0]])return COLORS[ev.workers[0]];
+  return{color:'#6b7cff',bg:'rgba(107,124,255,0.18)',name:'—'};
+}
+function evToMin(ev){const[h,m]=ev.hour.split(':').map(Number);return h*60+m;}
+function evEndMin(ev){return evToMin(ev)+Math.round(parseFloat(ev.dur||1)*60);}
+function addHours(t,h){const[hh,mm]=t.split(':').map(Number);const tot=hh*60+mm+Math.round(h*60);return String(Math.floor(tot/60)%24).padStart(2,'0')+':'+String(tot%60).padStart(2,'0');}
+
+// ═══════════════════════════════════════
+//  OVERLAP LAYOUT
+// ═══════════════════════════════════════
+function layoutEvents(dayEvs){
+  const cols=[];
+  const layout=[];
+  dayEvs.forEach(ev=>{
+    let placed=false;
+    for(let ci=0;ci<cols.length;ci++){
+      if(evEndMin(cols[ci][cols[ci].length-1])<=evToMin(ev)){
+        cols[ci].push(ev);layout.push({ev,col:ci});placed=true;break;
+      }
+    }
+    if(!placed){cols.push([ev]);layout.push({ev,col:cols.length-1});}
+  });
+  return layout.map(item=>{
+    const s=evToMin(item.ev),e=evEndMin(item.ev);
+    const overlapping=new Set();
+    layout.forEach(o=>{if(evToMin(o.ev)<e&&evEndMin(o.ev)>s)overlapping.add(o.col);});
+    return{ev:item.ev,col:item.col,totalCols:overlapping.size};
+  });
+}
+
+// ═══════════════════════════════════════
+//  NAVIGATION
+// ═══════════════════════════════════════
+function setView(v){
+  currentView=v;
+  document.querySelectorAll('.view-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('btn'+v.charAt(0).toUpperCase()+v.slice(1)).classList.add('active');
+  render();
+}
+function navigate(dir){
+  if(currentView==='mes')currentDate.setMonth(currentDate.getMonth()+dir);
+  else if(currentView==='semana')currentDate.setDate(currentDate.getDate()+dir*7);
+  else currentDate.setDate(currentDate.getDate()+dir);
+  render();
+}
+function goToday(){currentDate=new Date();render();}
+
+// ═══════════════════════════════════════
+//  RENDER
+// ═══════════════════════════════════════
+function render(){
+  const main=document.getElementById('calMain');
+  if(currentView==='mes')renderMonth(main);
+  else if(currentView==='semana')renderWeek(main,7);
+  else renderWeek(main,1);
+  updateLabel();
+}
+function updateLabel(){
+  const el=document.getElementById('currentLabel');
+  if(currentView==='mes'){el.textContent=MESES[currentDate.getMonth()]+' '+currentDate.getFullYear();}
+  else if(currentView==='semana'){
+    const mon=weekStart(currentDate);const sun=new Date(mon);sun.setDate(sun.getDate()+6);
+    el.textContent=mon.getDate()+' '+MESES[mon.getMonth()].slice(0,3)+' – '+sun.getDate()+' '+MESES[sun.getMonth()].slice(0,3);
+  } else {el.textContent=DIAS[currentDate.getDay()]+' '+currentDate.getDate()+' de '+MESES[currentDate.getMonth()];}
+}
+function weekStart(d){const date=new Date(d);const day=date.getDay();date.setDate(date.getDate()+(day===0?-6:1-day));return date;}
+
+function renderMonth(container){
+  const year=currentDate.getFullYear(),month=currentDate.getMonth();
+  const firstDay=new Date(year,month,1);const lastDay=new Date(year,month+1,0);
+  const today=fmtDate(new Date());
+  let startDow=firstDay.getDay();if(startDow===0)startDow=7;startDow--;
+  let html='<div class="month-grid">';
+  ['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'].forEach(d=>{html+=`<div class="month-header-cell">${d}</div>`;});
+  for(let row=0;row<6;row++){for(let col=0;col<7;col++){
+    const offset=row*7+col-startDow;
+    const cellDate=new Date(year,month,1+offset);
+    const isOther=offset<0||offset>=lastDay.getDate();
+    const ds=fmtDate(cellDate);const isToday=ds===today;
+    const dayEvs=eventsOn(ds);
+    let evHtml='';
+    dayEvs.slice(0,3).forEach(ev=>{const c=eventColor(ev);evHtml+=`<div class="month-event" style="background:${c.bg};color:${c.color};border-left:3px solid ${c.color}" onclick="event.stopPropagation();showDetail('${ev.id}')">${ev.desc}</div>`;});
+    if(dayEvs.length>3)evHtml+=`<div class="more-events">+${dayEvs.length-3} más</div>`;
+    html+=`<div class="month-day ${isOther?'other-month':''} ${isToday?'today':''}" onclick="goDay('${ds}')"><div class="day-num">${cellDate.getDate()}</div>${evHtml}</div>`;
+  }}
+  container.innerHTML=html+'</div>';
+}
+function goDay(ds){const[y,m,d]=ds.split('-').map(Number);currentDate=new Date(y,m-1,d);setView('dia');}
+
+function renderWeek(container,numDays){
+  const days=[];
+  if(numDays===1){days.push(new Date(currentDate));}
+  else{const mon=weekStart(currentDate);for(let i=0;i<7;i++){const d=new Date(mon);d.setDate(d.getDate()+i);days.push(d);}}
+  const todayStr=fmtDate(new Date());
+  let html=`<div class="week-wrapper"><div class="time-col"><div class="time-label header-spacer"></div>`;
+  HOURS.forEach(h=>{html+=`<div class="time-label">${h}:00</div>`;});
+  html+=`</div><div class="days-wrapper"><div class="days-grid" style="grid-template-columns:repeat(${numDays},minmax(140px,1fr))">`;
+  days.forEach(d=>{
+    const ds=fmtDate(d);const isT=ds===todayStr;
+    html+=`<div class="day-header ${isT?'today-col':''}"><span class="dh-name">${DIAS[d.getDay()]}</span><span class="dh-num">${d.getDate()}</span></div>`;
+  });
+  days.forEach(d=>{
+    const ds=fmtDate(d);const laid=layoutEvents(eventsOn(ds));
+    html+=`<div class="day-col">`;
+    HOURS.forEach(h=>{html+=`<div class="hour-slot" onclick="openNewEventModalAt('${ds}','${String(h).padStart(2,'0')}:00')"></div>`;});
+    laid.forEach(({ev,col,totalCols})=>{
+      const[eh,em]=ev.hour.split(':').map(Number);
+      const topPx=(eh+em/60-HOURS[0])*60;
+      const hPx=Math.max(parseFloat(ev.dur||1)*60-4,20);
+      const c=eventColor(ev);
+      const colW=100/totalCols;
+      let dots='';
+      if(ev.truck&&COLORS[ev.truck])dots+=`<span style="width:6px;height:6px;border-radius:50%;background:${COLORS[ev.truck].color};display:inline-block;margin-right:2px"></span>`;
+      if(ev.workers)ev.workers.forEach(w=>{if(COLORS[w])dots+=`<span style="width:6px;height:6px;border-radius:50%;background:${COLORS[w].color};display:inline-block;margin-right:2px"></span>`;});
+      const badge=totalCols>1?`<span class="overlap-badge">Grupo ${String.fromCharCode(65+col)}</span>`:'';
+      html+=`<div class="cal-event" style="top:${topPx}px;height:${hPx}px;left:calc(${col*colW}% + 2px);width:calc(${colW}% - 4px);background:${c.bg};border-left-color:${c.color};color:${c.color}" onclick="event.stopPropagation();showDetail('${ev.id}')">
+        ${badge}<div class="ev-title">${ev.desc}</div>
+        <div class="ev-sub">${ev.hour} · ${ev.dur}hs${ev.client?' · '+ev.client:''}</div>
+        <div style="margin-top:2px">${dots}</div></div>`;
+    });
+    html+=`</div>`;
+  });
+  html+=`</div></div></div>`;
+  container.innerHTML=html;
+}
+
+// ═══════════════════════════════════════
+//  DETAIL MODAL
+// ═══════════════════════════════════════
+function showDetail(id){
+  const ev=events.find(e=>e.id===id);if(!ev)return;
+  currentDetailId=id;const c=eventColor(ev);
+  document.getElementById('detailColorBar').style.background=c.color;
+  document.getElementById('detailTitle').textContent=ev.desc;
+  const[y,m,d]=ev.date.split('-').map(Number);
+  document.getElementById('detailTime').textContent=`${DIAS[new Date(y,m-1,d).getDay()]} ${d} de ${MESES[m-1]} · ${ev.hour} → ${addHours(ev.hour,ev.dur)}`;
+  let tags='';
+  if(ev.truck&&COLORS[ev.truck])tags+=`<span class="modal-tag" style="background:${COLORS[ev.truck].bg};color:${COLORS[ev.truck].color}">${COLORS[ev.truck].name}</span>`;
+  tags+=`<span class="modal-tag" style="background:var(--surface3);color:var(--text2)">${ev.dur} hs</span>`;
+  document.getElementById('detailTags').innerHTML=tags;
+  const pc={pagado:'#22c55e',seña:'#eab308',pendiente:'#f97316',deuda:'#ff4757'};
+  const pt={pagado:'Pagado ✓',seña:'Señado',pendiente:'Pendiente',deuda:'Con deuda ⚠️'};
+  document.getElementById('detailClientInfo').innerHTML=row('Cliente',ev.client||'—')+row('Teléfono',ev.phone||'—')+row('Dirección',ev.addr||'—')+rowColor('Pago',pt[ev.pago]||ev.pago,pc[ev.pago]||'var(--text)')+(ev.monto?row('Monto',ev.monto):'');
+  let wHtml='';
+  if(ev.workers&&ev.workers.length)ev.workers.forEach(w=>{if(COLORS[w])wHtml+=`<span class="worker-chip" style="background:${COLORS[w].bg};color:${COLORS[w].color}">${COLORS[w].name}</span>`;});
+  document.getElementById('detailWorkers').innerHTML=wHtml||'<span style="font-size:13px;color:var(--text3)">Sin personal asignado</span>';
+  const ne=document.getElementById('detailNotesSection');
+  if(ev.notes){ne.style.display='block';document.getElementById('detailNotes').textContent=ev.notes;}else ne.style.display='none';
+  document.getElementById('detailModal').classList.add('open');
+}
+function row(l,v){return `<div class="modal-field"><span class="modal-field-label">${l}</span><span class="modal-field-value">${v}</span></div>`;}
+function rowColor(l,v,color){return `<div class="modal-field"><span class="modal-field-label">${l}</span><span class="modal-field-value" style="color:${color}">${v}</span></div>`;}
+
+// ═══════════════════════════════════════
+//  FORM MODAL
+// ═══════════════════════════════════════
+function openNewEventModal(){editingId=null;document.getElementById('formTitle').textContent='Nuevo evento';clearForm();document.getElementById('fDate').value=fmtDate(currentDate);document.getElementById('formModal').classList.add('open');}
+function openNewEventModalAt(ds,hour){editingId=null;document.getElementById('formTitle').textContent='Nuevo evento';clearForm();document.getElementById('fDate').value=ds;document.getElementById('fHour').value=hour;document.getElementById('formModal').classList.add('open');}
+function editFromDetail(){
+  const ev=events.find(e=>e.id===currentDetailId);if(!ev)return;
+  closeModal('detailModal');editingId=ev.id;
+  document.getElementById('formTitle').textContent='Editar evento';
+  document.getElementById('fDesc').value=ev.desc||'';document.getElementById('fDate').value=ev.date||'';
+  document.getElementById('fHour').value=ev.hour||'09:00';document.getElementById('fDur').value=ev.dur||2;
+  document.getElementById('fTruck').value=ev.truck||'';document.getElementById('fClient').value=ev.client||'';
+  document.getElementById('fPhone').value=ev.phone||'';document.getElementById('fAddr').value=ev.addr||'';
+  document.getElementById('fPago').value=ev.pago||'pagado';document.getElementById('fMonto').value=ev.monto||'';
+  document.getElementById('fNotes').value=ev.notes||'';
+  document.querySelectorAll('.checkbox-group input').forEach(cb=>{cb.checked=ev.workers&&ev.workers.includes(cb.value);});
+  document.getElementById('formModal').classList.add('open');
+}
+function clearForm(){
+  ['fDesc','fClient','fPhone','fAddr','fMonto','fNotes'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('fDur').value=2;document.getElementById('fTruck').value='';
+  document.getElementById('fPago').value='pagado';document.getElementById('fHour').value='09:00';
+  document.querySelectorAll('.checkbox-group input').forEach(cb=>cb.checked=false);
+}
+function saveEvent(){
+  const workers=Array.from(document.querySelectorAll('.checkbox-group input:checked')).map(cb=>cb.value);
+  const ev={
+    id:editingId||uid(),
+    desc:document.getElementById('fDesc').value.trim()||'Sin título',
+    date:document.getElementById('fDate').value,
+    hour:document.getElementById('fHour').value,
+    dur:parseFloat(document.getElementById('fDur').value)||1,
+    truck:document.getElementById('fTruck').value,
+    workers,
+    client:document.getElementById('fClient').value.trim(),
+    phone:document.getElementById('fPhone').value.trim(),
+    addr:document.getElementById('fAddr').value.trim(),
+    pago:document.getElementById('fPago').value,
+    monto:document.getElementById('fMonto').value.trim(),
+    notes:document.getElementById('fNotes').value.trim(),
+  };
+  if(window._fb&&window._fb.configured){
+    window._fb.saveEvent(ev);
+    // Firebase listener will update events[] automatically
+  } else {
+    if(editingId){const idx=events.findIndex(e=>e.id===editingId);if(idx>=0)events[idx]=ev;}
+    else events.push(ev);
+    saveLocal();render();
+  }
+  closeModal('formModal');
+}
+function deleteCurrentEvent(){
+  if(!currentDetailId)return;
+  if(!confirm('¿Eliminar este evento?'))return;
+  if(window._fb&&window._fb.configured){
+    window._fb.deleteEvent(currentDetailId);
+  } else {
+    events=events.filter(e=>e.id!==currentDetailId);
+    saveLocal();render();
+  }
+  closeModal('detailModal');
+}
+function closeModal(id){document.getElementById(id).classList.remove('open');}
+document.querySelectorAll('.modal-overlay').forEach(o=>{o.addEventListener('click',e=>{if(e.target===o)o.classList.remove('open');});});
+
+// ── INIT ──
+setView('semana');
+</script>
+
+<!--
+═══════════════════════════════════════════════════════════════
+  INSTRUCCIONES PARA ACTIVAR TIEMPO REAL CON FIREBASE
+═══════════════════════════════════════════════════════════════
+
+PASO 1 — Crear proyecto Firebase (gratis, con tu Gmail)
+  1. Entrá a https://console.firebase.google.com
+  2. "Crear un proyecto" → nombre: naja-aberturas → Continuar
+  3. Podés desactivar Google Analytics (no es necesario)
+  4. Cuando cargue el proyecto, en el menú izquierdo buscá "Realtime Database"
+  5. "Crear base de datos" → elegí "Estados Unidos" como ubicación → "Iniciar en modo de prueba" → Habilitar
+
+PASO 2 — Obtener las claves
+  1. En Firebase, arriba a la izquierda, hacé clic en el engranaje ⚙️ → "Configuración del proyecto"
+  2. Bajá hasta "Tus apps" → hacé clic en el ícono </> (Web)
+  3. Poné un nombre como "naja-calendario" → Registrar app
+  4. Copiá el objeto firebaseConfig que te muestra (tiene apiKey, authDomain, etc.)
+
+PASO 3 — Pegar las claves en este archivo
+  1. Abrí este archivo HTML con el Bloc de notas (clic derecho → Abrir con → Bloc de notas)
+  2. Buscá (Ctrl+F): TU_API_KEY
+  3. Reemplazá cada valor TU_... con el valor real de tu firebaseConfig
+  4. Guardá el archivo
+
+PASO 4 — Subir a GitHub Pages (gratis, acceso desde cualquier dispositivo)
+  1. Creá cuenta en https://github.com
+  2. "New repository" → nombre: naja-calendario → Public → Create
+  3. Arrastrá el archivo HTML ahí → Commit changes
+  4. Settings → Pages → Branch: main → Save
+  5. En unos minutos tenés una URL tipo: https://tuusuario.github.io/naja-calendario
+  6. Esa URL la compartís con Damián y Bruno — todos ven lo mismo en tiempo real
+
+¿Dudas? Pedíselas a Claude con capturas de pantalla de cada paso.
+═══════════════════════════════════════════════════════════════
+-->
+</body>
+</html>
